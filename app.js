@@ -259,7 +259,7 @@ function poseBike(f, C) {
 // ------------------------------------------------------------------ state over time
 let time = 0, Th = 0, ev = [], from = 5, layer = 0, slow = 1, fev = [], fromR = 1, crank = 0;
 const ringPh = [0, 0], held = {};
-const press = k => { const x = time - (held[k] === undefined ? -9 : held[k]); return x < .08 ? s5(x / .08) : 1 - s5((x - .14) / .22); };
+const press = k => { const x = wall - (held[k] === undefined ? -9 : held[k]); return x < .08 ? s5(x / .08) : 1 - s5((x - .14) / .22); };
 // 0 is the small ring, 1 the big one; the chain answers a moment after the cage has pushed it
 function ringAt(t, chainSide) { let c = fromR; for (const e of fev) c += e.d * s5((t - e.t - (chainSide ? .12 : 0)) / (chainSide ? .3 : e.di ? .32 : .24)); return clamp(c); }
 function cogAt(t, chainSide) { let c = from; for (const e of ev) { const x = t - e.t - (chainSide ? .08 : 0); if (x <= 0) continue; const D = chainSide ? .11 : e.di ? .15 : .16, u = x / D; c += e.d * (s5(u) + (chainSide || e.di || u < .7 ? 0 : .07 * Math.exp(-(x - D * .7) * 22) * Math.sin((x - D * .7) * 42))); } return c; }
@@ -270,8 +270,9 @@ const NOTES = {
   mech: [['Outer link', 'outer', [21, 6, 8], 1, -.7], ['Cable pulls the link in', 'cable', [8, -15, 1], 3.2, 1.5], ['Spring pushes it back', 'spring', [1, -5, 7], -2.8, -.5], ['Inner link', 'inner', [30, -8, -18], -2, 1.6], ['Cage keeps the chain tight', 'cageo', null, 1.4, .5]],
 };
 function offs(l) { const q = (T[S.tier].di2 ? LAYERS : LMECH)[l]; return q ? q[1] * s5((layer - q[0]) / .24) : 0; }
+let wall = 0;                                      // hands and levers keep their own pace, however fast the rider pedals
 function frame(dt) {
-  dt *= slow; time += dt; const t = T[S.tier], C = K.CASS[t.cs], { t: cogs, pi } = C, w = calm ? 1e6 : W0;
+  wall += dt * Math.min(1, slow); dt *= slow; time += dt; const t = T[S.tier], C = K.CASS[t.cs], { t: cogs, pi } = C, w = calm ? 1e6 : W0;
   while (ev.length && time - ev[0].t > 3) from += ev.shift().d; while (fev.length && time - fev[0].t > 9) fromR += fev.shift().d;
   layer += (S.layers - layer) * (1 - Math.exp(-dt / slow * 9)); const c = cogAt(time), z = -pi * c, nowT = interp(cogAt(time, 1), cogs.map((_, i) => i), cogs), ringT = mix(...RT, ringAt(time, 1)), wr = w * nowT / ringT;
   if (!calm) { Th -= W0 * dt; trav += W0 * nowT / TAU * dt; crank -= W0 * nowT / ringT * dt; }
@@ -395,9 +396,9 @@ function show() {
   if (S.tour >= 0) { const q = STEPS[S.tour]; $('tt').textContent = q.t(t.di2); $('tx').textContent = q.x(t.di2, t); $('tn').textContent = `${S.tour + 1} of ${STEPS.length}`; $('tb').disabled = S.tour === 0; $('tf').textContent = S.tour === STEPS.length - 1 ? 'Done' : 'Next'; }
 }
 // right hand moves the chain at the back, left hand at the front; the bigger lever always goes to the bigger wheel
-function shift(d) { if (!live) return; const n = T[S.tier].n, c = clamp(S.cog + d, 0, n - 1); if (c === S.cog) return; ev.push({ t: time, d: c - S.cog, di: T[S.tier].di2 }); held['r' + (d > 0 ? 1 : 0)] = time; S.cog = c; pipOf = 'rear'; click(T[S.tier].di2); show(); }
-function front(i) { if (!live || i === S.ring) return; fev.push({ t: time, d: i - S.ring, di: T[S.tier].di2 }); held['l' + i] = time; S.ring = i; pipOf = 'front'; click(T[S.tier].di2, true); show(); }
-function look(v) { if (!live || v !== 'rear' && !B) return; if (v !== S.view && (v === 'rear' || S.view === 'rear' || (v === 'rider') !== (S.view === 'rider') || roll)) ghost(300); S.view = v; if (v === 'bike' || v === 'rider') ahead(); if (v !== 'rear') S.layers = 0; if (v !== 'levers') $('pads').style.opacity = '0'; pipOf = 'rear'; go(v === 'rear' && layer < .1 ? 1100 : 1500); if (v === 'rider') ride(who); else show(); }
+function shift(d) { if (!live) return; const n = T[S.tier].n, c = clamp(S.cog + d, 0, n - 1); if (c === S.cog) return; ev.push({ t: time, d: c - S.cog, di: T[S.tier].di2 }); held['r' + (d > 0 ? 1 : 0)] = wall; S.cog = c; pipOf = 'rear'; click(T[S.tier].di2); show(); }
+function front(i) { if (!live || i === S.ring) return; fev.push({ t: time, d: i - S.ring, di: T[S.tier].di2 }); held['l' + i] = wall; S.ring = i; pipOf = 'front'; click(T[S.tier].di2, true); show(); }
+function look(v) { if (!live || v !== 'rear' && !B) return; if (v !== S.view && (v === 'rear' || S.view === 'rear' || (v === 'rider') !== (S.view === 'rider') || (v === 'levers') !== (S.view === 'levers') || roll)) ghost(300); S.view = v; if (v === 'bike' || v === 'rider') ahead(); if (v !== 'rear') S.layers = 0; if (v !== 'levers') $('pads').style.opacity = '0'; pipOf = 'rear'; go(v === 'rear' && layer < .1 ? 1100 : 1500); if (v === 'rider') ride(who); else show(); }
 let want = '';                              // a tier tapped before its parts arrived
 function pick(k) { if (k !== S.tier && !(G[k + '.outer'] && G[T[k].cass])) { want = k; document.querySelectorAll('#tiers button').forEach(b => b.toggleAttribute('data-wait', b.dataset.k === k)); loadTier(k).then(() => { if (want === k) pick(k); }, () => { if (want !== k) return; want = ''; document.querySelectorAll('[data-wait]').forEach(b => b.removeAttribute('data-wait')); note('tier', 'That group did not load. Tap it to try again.', 6000); }); return; } want = ''; document.querySelectorAll('[data-wait]').forEach(b => b.removeAttribute('data-wait')); if (k === S.tier) return; ghost(); const f = S.cog / (T[S.tier].n - 1); S.tier = k; S.cog = Math.round(f * (T[k].n - 1)); from = S.cog; ev = []; build(); if (S.view === 'rear' && !touched) go(500); show(); }
 // ------------------------------------------------------------------ the guided tour
@@ -446,7 +447,7 @@ async function addRider(k) {
   if (RD[k]) return RD[k].p; const R = RD[k] = { all: [], foot: [] };
   return R.p = (async () => {
     const r = await fetchAgain(`rider-${k}.json`, 1);
-    const list = await parts_(await r.arrayBuffer()), I = R.info = list.pop(), far = {}, q = [...Array(13)].map(() => new THREE.Bone()); R.bones = q; R.sk = new THREE.Skeleton(q, q.map(() => new M4())); R.grp = new THREE.Group(); R.grp.visible = false;
+    const list = await parts_(await r.arrayBuffer()), I = R.info = list.pop(), far = {}, q = [...Array(25)].map(() => new THREE.Bone()); R.bones = q; R.sk = new THREE.Skeleton(q, q.map(() => new M4())); R.grp = new THREE.Group(); R.grp.visible = false;
     for (const d of list) if (d.name.endsWith('~')) far[d.name.slice(0, -1)] = geom(d);
     for (const d of list) {
       if (d.name.endsWith('~')) continue;
@@ -461,10 +462,27 @@ async function addRider(k) {
 function limb(h, k, a, thigh) { const t = k.clone().sub(h), s = a.clone().sub(k), d = (thigh ? t : s).clone().normalize(), g = s.clone().cross(t).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new M4().makeBasis(d, g, d.clone().cross(g))); }
 function kneeAt(h, a, l1, l2) { const d = a.clone().sub(h), L = Math.min(d.length(), (l1 + l2) * .9995), u = d.normalize(), p = new V3(1, .35, 0); p.addScaledVector(u, -p.dot(u)).normalize(); const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); return h.clone().addScaledVector(u, x).addScaledVector(p, Math.sqrt(Math.max(l1 * l1 - x * x, 0))); }
 const swing = (b, q, to, from) => b.matrixWorld.makeRotationFromQuaternion(q).premultiply(tr(to.x, to.y, to.z)).multiply(tr(-from.x, -from.y, -from.z));
+// a shift: the finger presses with the lever or button, then lifts off a little and comes to rest again
+const lift = k => { const x = wall - (held[k] === undefined ? -9 : held[k]); return x < .16 ? 0 : Math.sin(Math.PI * clamp((x - .16) / .42)) ** 1.5; }, ease = {}; let handT = 0;
+function poseHands(R, I) {
+  if (!I.fj) return; const di = !!T[S.tier].di2, k = 1 - Math.exp(-Math.max(0, wall - handT) * 45); handT = wall; const soft = (id, x) => ease[id] = ease[id] === undefined ? x : ease[id] + (x - ease[id]) * k;
+  [1, -1].forEach((s, i) => {
+    const id = i ? 'l' : 'r', g = soft(id + 'g', press(id + '1')), h = soft(id + 'h', press(id + '0')), G_ = soft(id + 'G', lift(id + '1')), H = soft(id + 'H', lift(id + '0'));
+    const at = a => new V3(a[0], a[1], s > 0 ? a[2] : 2 * MID - a[2]), ax = new V3(I.fa[0], I.fa[1], s * I.fa[2]), curl = a => new THREE.Quaternion().setFromAxisAngle(ax, a * s);
+    // index on the front of the brake lever, middle and ring behind it: [push with the big lever, push with the small one, lift]
+    [[1, 0, G_], [di ? 0 : 1, di ? 1 : 1, di ? H : Math.max(G_ * .5, H)], [di ? 0 : 1, di ? .45 : 1, di ? H * .4 : Math.max(G_ * .4, H * .8)]].forEach(([a, b, up], n) => {
+      const [K1, K2, tip] = I.fj[n].map(at), p = di ? null : (a * g * .24 > b * h * .26 ? [LEVER.big, .24 * g * a] : [LEVER.small, .26 * h * b]), to = tip.clone();
+      if (p) { const c = at([p[0].x, p[0].y, p[0].z + MID]); to.sub(c).applyAxisAngle(new V3(s, 0, 0), p[1]).add(c); }
+      const q = new THREE.Quaternion().setFromUnitVectors(tip.clone().sub(K1).normalize(), to.sub(K1).normalize()), push = di ? a * g + b * h : 0;
+      const far = di ? 1.45 : 1; q.multiply(curl(push * .05 - up * .20 * far)); const m = R.bones[13 + 6 * i + 2 * n].matrixWorld; swing(R.bones[13 + 6 * i + 2 * n], q, K1, K1);
+      R.bones[14 + 6 * i + 2 * n].matrixWorld.multiplyMatrices(m, about(K2, ax, s * (push * .09 - up * .26 * far)));
+    });
+  });
+}
 function poseRider() {
   const on = S.view === 'rider', R = RD[who]; for (const k in RD) if (RD[k].grp) RD[k].grp.visible = on && k === who;
   const seat = on && R && R.info ? R.info.seat : 0; if (B.seatAt !== seat) { B.seatAt = seat; B.seat.forEach(o => o && o.matrix.copy(tr(-.29 * seat, seat, 0))); }
-  if (!on || !R || !R.side) return; const I = R.info, E = new THREE.Quaternion(), Zax = new V3(0, 0, 1);
+  if (!on || !R || !R.side) return; const I = R.info; poseHands(R, I); const E = new THREE.Quaternion(), Zax = new V3(0, 0, 1);
   R.side.forEach((q, i) => {
     const an = crank + (i ? Math.PI : 0), cx = RING.x + 172.5 * Math.cos(an), cy = RING.y + 172.5 * Math.sin(an), pt_ = pitch(cy), co = Math.cos(pt_), si = Math.sin(pt_), A = new V3(cx + co * I.cl[0] - si * I.cl[1], cy + si * I.cl[0] + co * I.cl[1], MID + q.s * I.foot), kn = kneeAt(q.h, A, ...I.l);
     const Qt = limb(q.h, kn, A, 1).multiply(q.bt.clone().invert()), Qs = limb(q.h, kn, A, 0).multiply(q.bs.clone().invert()), Qf = new THREE.Quaternion().setFromAxisAngle(Zax, pt_ - q.p0), b = R.bones, o = 1 + 6 * i;
@@ -552,11 +570,12 @@ function showBike() {
   const c = wantBike || ride_, held = $('bikes').contains(document.activeElement); for (const k of BK) $('b-' + k).setAttribute('aria-pressed', k === c); if (held) $('b-' + c).focus(); if (S.bike && $('say').textContent !== BIKES[c].name) $('say').textContent = BIKES[c].name;
   const key = ride_ + tint[ride_]; if ($('paints').dataset.k !== key) { const had = $('paints').contains(document.activeElement); $('paints').dataset.k = key; $('paints').innerHTML = PAINTS[ride_].map((p, i) => `<button data-p="${i}" aria-label="${p[0]}" title="${p[0]}" aria-pressed="${i === tint[ride_]}"><i style="background:${p[1]}"></i></button>`).join(''); if (had) $('paints').children[tint[ride_]].focus(); }
 }
+function along() { const u = s5(move.t / move.d), a = move.p0.clone().sub(move.g0), b = move.p1.clone().sub(move.g1), r = Math.exp(Math.log(a.length()) * (1 - u) + Math.log(b.length()) * u); orbit.target.lerpVectors(move.g0, move.g1, u); cam.position.copy(a.normalize().lerp(b.normalize(), u).normalize().multiplyScalar(r).add(orbit.target)); return u; }
 function refit() {
   const h0 = view.h, w0 = cam.aspect * h0, fresh = size(); fitWord(); if (!live) return;
   if (move && !touched) {                         // aim the running move at the new framing, and keep the picture where it was
     const q = VIEW(), f = view.h / h0, mm = move.p0.distanceTo(move.g0) * .4617 / h0, dy = -(view.h - h0) / 2 * mm; move.p1 = v(q.p); move.g1 = v(q.t);
-    if (Math.abs(innerWidth - w0) < 2) { move.p0.sub(move.g0).multiplyScalar(f); move.g0.y += dy; move.p0.add(move.g0); if (move.t === 0) { cam.position.copy(move.p0); orbit.target.copy(move.g0); cam.lookAt(orbit.target); cam.updateMatrixWorld(); } }
+    if (Math.abs(innerWidth - w0) < 2) { move.p0.sub(move.g0).multiplyScalar(f); move.g0.y += dy; move.p0.add(move.g0); } along(); cam.lookAt(orbit.target); cam.updateMatrixWorld();
   } else if (!touched && fresh) { go(1); const q = VIEW(); cam.position.copy(v(q.p)); orbit.target.copy(v(q.t)); cam.lookAt(orbit.target); cam.updateMatrixWorld(); }
   if (fresh) draw();
 }
@@ -643,7 +662,7 @@ function draw(dt = 0) {
 let last = 0, tock = 0;
 function loop(n) {
   const gap = n - last, dt = Math.min(.05, gap / 1000 || 0); last = n; pace(gap); rollStep(dt); dyeStep(dt);
-  if (move) { move.t += dt * 1000; const u = s5(move.t / move.d), a = move.p0.clone().sub(move.g0), b = move.p1.clone().sub(move.g1), r = Math.exp(Math.log(a.length()) * (1 - u) + Math.log(b.length()) * u); orbit.target.lerpVectors(move.g0, move.g1, u); cam.position.copy(a.normalize().lerp(b.normalize(), u).normalize().multiplyScalar(r).add(orbit.target)); if (u >= 1) move = null; }
+  if (move) { move.t += dt * 1000; if (along() >= 1) move = null; }
   if (S.tour < 0) slow = S.view === 'rider' ? 3.4 : 1; orbit.update(); tourTick(dt); frame(dt); draw(dt); if (!self.HOLD) requestAnimationFrame(loop);
 }
 (async () => {

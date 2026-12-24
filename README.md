@@ -12,7 +12,7 @@ An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, bu
 - Pull the parts apart layer by layer: cable and spring on the mechanical tiers, motor and gears on the electronic ones
 - Take the six-step tour of how it all works
 - Choose one of five bikes (Aero, Climber, Endurance, Gravel, Classic steel) in three finishes each; the brakes and levers change with the bike and the tier
-- Put a rider on the bike, a woman or a man, whose legs follow the cranks
+- Put a rider on the bike, a woman or a man, whose legs follow the cranks and whose fingers press the levers when you shift
 - Hear real recordings of a running chain and of gear changes (sound starts after your first tap or key press)
 
 ## Controls
