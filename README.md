@@ -11,6 +11,7 @@ An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, bu
 - Press the levers on the handlebar to shift, as you would on the road
 - Pull the parts apart layer by layer: cable and spring on the mechanical tiers, motor and gears on the electronic ones
 - Take the six-step tour of how it all works
+- Choose one of five bikes (Aero, Climber, Endurance, Gravel, Classic steel) in three finishes each; the brakes and levers change with the bike and the tier
 - Put a rider on the bike, a woman or a man, whose legs follow the cranks
 - Hear real recordings of a running chain and of gear changes (sound starts after your first tap or key press)
 
@@ -25,6 +26,7 @@ An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, bu
 | Shift with the levers | Click a lever | Tap a lever |
 | Pick a tier | 1 to 6 | Tap a tier |
 | Levers, bike, rider | L, B, R | Tap the view |
+| Next bike | N | Arrows beside the bike's name |
 | Tour | How it works, then arrow keys, Esc to close | How it works |
 
 ## Run it locally
@@ -42,6 +44,7 @@ Then open http://localhost:8000.
 - `index.html`: page and styles
 - `app.js`: scene, linkage and chain motion, materials, sound, controls
 - `core.json`, `rest.json`, `t-*.json`, `bike.json`: part geometry, loaded in that order
+- `b-*.json`: the five bikes, loaded when you first look at one
 - `rider-w.json`, `rider-m.json`: the riders, loaded when you first pick one
 - `chain.mp3`, `shift-*.wav`: sound
 - `logo-*.png`: tier logos
