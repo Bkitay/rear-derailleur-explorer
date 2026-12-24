@@ -4,11 +4,14 @@
 
 **[Open the live page](https://bkitay.github.io/rear-derailleur-explorer/)**
 
-An interactive 3D look at six road bike rear derailleurs, from Sora to Dura-Ace Di2, built with three.js.
+An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, built with three.js.
 
 - Shift through the cassette and watch the linkage, cage and chain move together
+- Move the chain between the 34 and 50 tooth rings with a working front derailleur
+- Press the levers on the handlebar to shift, as you would on the road
 - Pull the parts apart layer by layer: cable and spring on the mechanical tiers, motor and gears on the electronic ones
-- See the drivetrain on a complete race bike
+- Take the six-step tour of how it all works
+- Put a rider on the bike, a woman or a man, whose legs follow the cranks
 - Hear real recordings of a running chain and of gear changes (sound starts after your first tap or key press)
 
 ## Controls
@@ -17,9 +20,12 @@ An interactive 3D look at six road bike rear derailleurs, from Sora to Dura-Ace 
 | --- | --- | --- |
 | Turn | Drag | Drag |
 | Zoom | Scroll | Pinch |
-| Shift | Arrow keys | − and + |
+| Shift at the back | Arrow keys | − and + |
+| Shift at the front | F | 34 and 50 |
+| Shift with the levers | Click a lever | Tap a lever |
 | Pick a tier | 1 to 6 | Tap a tier |
-| Show the bike | B | On the bike |
+| Levers, bike, rider | L, B, R | Tap the view |
+| Tour | How it works, then arrow keys, Esc to close | How it works |
 
 ## Run it locally
 
@@ -36,10 +42,13 @@ Then open http://localhost:8000.
 - `index.html`: page and styles
 - `app.js`: scene, linkage and chain motion, materials, sound, controls
 - `core.json`, `rest.json`, `t-*.json`, `bike.json`: part geometry, loaded in that order
+- `rider-w.json`, `rider-m.json`: the riders, loaded when you first pick one
 - `chain.mp3`, `shift-*.wav`: sound
 - `logo-*.png`: tier logos
 
-## Sound credits
+## Credits
+
+The riders are built from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh and body targets (CC0), posed and dressed for this page.
 
 All recordings are CC0, from [Freesound](https://freesound.org) by way of the FSD50K dataset, and were edited for this page:
 
@@ -49,6 +58,6 @@ All recordings are CC0, from [Freesound](https://freesound.org) by way of the FS
 
 ## License and trademarks
 
-The code and part geometry are under the [MIT License](LICENSE). The logo files (`logo-*.png`) and the product names and logos shown in `preview.jpg` are not covered by it.
+The code and part geometry are under the [MIT License](LICENSE). The logo files (`logo-*.png`) and the product names and logos shown on the models and in `preview.jpg` are not covered by it.
 
 SHIMANO, SORA, TIAGRA, 105, ULTEGRA, DURA-ACE and Di2 are trademarks of Shimano Inc. This is an independent, simplified model: shapes and Di2 internals are illustrative, and it is not made or endorsed by Shimano.

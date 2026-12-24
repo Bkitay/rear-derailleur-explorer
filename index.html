@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Rear derailleur explorer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Six road bike rear derailleurs in 3D. Shift gears, pull the parts apart layer by layer and hear the chain run.">
+<meta name="description" content="Six road bike derailleurs in 3D. Shift front and rear, press the levers, pull the parts apart and watch a rider pedal.">
 <link rel="canonical" href="https://bkitay.github.io/rear-derailleur-explorer/">
-<meta property="og:type" content="website"><meta property="og:title" content="Rear derailleur explorer"><meta property="og:description" content="Six road bike rear derailleurs in 3D. Shift gears, pull the parts apart layer by layer and hear the chain run."><meta property="og:url" content="https://bkitay.github.io/rear-derailleur-explorer/">
+<meta property="og:type" content="website"><meta property="og:title" content="Rear derailleur explorer"><meta property="og:description" content="Six road bike derailleurs in 3D. Shift front and rear, press the levers, pull the parts apart and watch a rider pedal."><meta property="og:url" content="https://bkitay.github.io/rear-derailleur-explorer/">
 <meta property="og:image" content="https://bkitay.github.io/rear-derailleur-explorer/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23e2452a' stroke-width='7' stroke-dasharray='4.6 2.3'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23e2452a'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&display=swap">
@@ -33,16 +33,34 @@ header p{margin:4px 0 0;font-size:16px}
 <canvas id="stage" aria-label="3D model of the selected rear derailleur. Drag to turn, scroll or pinch to zoom."></canvas>
 <svg id="lines" aria-hidden="true"></svg>
 <header><div><h1 id="name">Sora</h1><p id="spec">9-speed, moved by a cable</p></div>
-<div id="view"><button id="bike" aria-pressed="false" disabled>On the bike</button><button id="snd" aria-pressed="true">Sound</button></div></header>
+<div id="view"><button id="how" disabled>How it works</button><button id="snd" aria-pressed="true">Sound</button></div></header>
+<div id="pipbox"><canvas id="pip" width="440" height="440" aria-label="The derailleur that the levers are moving"></canvas></div>
+<div id="pads"><button id="pl1">Big ring</button><button id="pl0">Small ring</button><button id="pr1">Easier</button><button id="pr0">Harder</button></div>
+<nav id="views" aria-label="View"><button data-v="rear" aria-pressed="true">Rear</button><button data-v="front" aria-pressed="false" disabled>Front</button><button data-v="levers" aria-pressed="false" disabled>Levers</button><button data-v="bike" aria-pressed="false" disabled>Bike</button><button data-v="rider" aria-pressed="false" disabled>Rider</button></nav>
+<div id="who" role="group" aria-label="Rider"><button id="v-w" data-w="w" aria-pressed="true">Woman</button><button id="v-m" data-w="m" aria-pressed="false">Man</button></div>
 <style>
-#dock{position:fixed;left:0;right:0;bottom:0;background:var(--paper);color:#121214;padding:14px max(20px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:8px 32px;align-items:end}
+#dock{position:fixed;left:0;right:0;bottom:0;background:var(--paper);color:#121214;padding:14px max(20px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1.35fr) minmax(0,.8fr);gap:8px 32px;align-items:end}
 #tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end}
 #tiers button{padding:0;font-size:14px;font-weight:600;line-height:1.15;text-align:left;display:grid;align-content:end;gap:6px}
 #tiers i{display:block;border-radius:3px;opacity:.38;transition:opacity .2s}
 #tiers button[aria-checked=true] i,#tiers button:hover i{opacity:1}
 #tiers button[aria-checked=true]{font-weight:760}
-#tiers button[data-wait] i{animation:wait .7s ease-in-out infinite alternate}@keyframes wait{to{opacity:.9}}#bike:disabled{opacity:.45;cursor:default}
+#tiers button[data-wait] i{opacity:.7;animation:wait .7s ease-in-out infinite alternate}@keyframes wait{to{opacity:.9}}#how:disabled,#views button:disabled{opacity:.45;cursor:default}
+#gears{display:grid;grid-template-columns:104px minmax(0,1fr);gap:18px;align-items:center}
+#rings{display:grid;grid-template-columns:1fr 1fr;border-radius:26px;box-shadow:inset 0 0 0 2px #121214;overflow:hidden}
+#rings button{height:52px;font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}#rings button[aria-pressed=true]{background:#121214;color:#fff}
 #gear{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:10px;align-items:center;text-align:center}
+#views{position:fixed;left:50%;bottom:var(--dock,190px);transform:translate(-50%,-14px);display:flex;border-radius:22px;background:var(--bg);box-shadow:inset 0 0 0 2px var(--ink);overflow:hidden;transition:background .3s}
+#views button{padding:0 17px;font-weight:650;color:var(--ink)}#views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#who{display:none;position:fixed;left:50%;bottom:var(--dock,190px);transform:translate(-50%,-70px);border-radius:22px;background:var(--bg);box-shadow:inset 0 0 0 2px var(--ink);overflow:hidden}.riding #who{display:flex}#who button{padding:0 17px;font-weight:650}#who button[aria-pressed=true]{background:var(--ink);color:var(--bg)}#who [aria-busy]{opacity:.7;animation:waitw .7s ease-in-out infinite alternate}@keyframes waitw{to{opacity:.45}}
+#pads,#pipbox{display:none}.levers #pads{display:block}.levers #pipbox{display:block}
+#pads button{position:fixed;left:0;top:0;padding:0 16px;border-radius:22px;background:#121214;color:#fff;font-weight:650;white-space:nowrap}#pads button:active{background:#ff4a1c}#pads button:disabled{opacity:.3}
+#pipbox{position:fixed;left:50%;top:14px;width:min(30vw,26vh,210px);aspect-ratio:1;transform:translateX(-50%);border-radius:24px;overflow:hidden;pointer-events:none}#pip{width:100%;height:100%;display:block}
+#tour{display:none;grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto;gap:4px 28px;align-items:end}#tour h2{margin:0;font-size:24px;line-height:1.15;font-weight:720;font-stretch:108%}#tour p{margin:4px 0 0;max-width:64ch;line-height:1.4}
+#tour div:last-child{display:flex;gap:8px;align-items:center}#tour button{padding:0 18px;border-radius:22px;font-weight:650;box-shadow:inset 0 0 0 2px #121214}#tour button#tf{background:#121214;color:#fff}#tour button:disabled{opacity:.3}#tn{font-size:14px;margin-right:6px;white-space:nowrap}
+body.bikeview header>div:first-child{background:var(--bg);border-radius:18px;padding:8px 14px;margin:-8px 0 0 -14px;align-self:start}
+@media(min-width:760px){#who{left:20px;transform:translateY(-14px)}}
+.touring #dock>*{display:none}.touring #dock #tour{display:grid}.touring #views,.touring #how{display:none}
 #gear button{height:52px;border-radius:26px;background:#121214;color:#fff;font-size:26px;line-height:1}
 #gear button:disabled{opacity:.25;cursor:default}
 #gear strong{display:block;font-size:24px;line-height:1.1;font-weight:720;font-stretch:112%;font-variant-numeric:tabular-nums}
@@ -52,13 +70,15 @@ header p{margin:4px 0 0;font-size:16px}
 small{grid-column:1/-1;color:#5a5a60;line-height:1.35}
 #dock small span{font-size:inherit}.touch{display:none}@media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
 #load{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);background:#121214;color:#fff;padding:12px 20px;border-radius:24px;font-weight:650;font-variant-numeric:tabular-nums}
-@media(max-width:860px){#dock{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 20px}#tiers{grid-column:1/-1}#word{inset:0 0 34% 0}}
-@media(max-width:520px){#dock{grid-template-columns:minmax(0,1fr);gap:8px}#dock small{line-height:1.25}#tiers button{font-size:13px}header p{font-size:15px}#view{flex-direction:column;align-items:end}#gear{grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}#gear button{height:44px}#gear strong{font-size:20px}small{font-size:13px}}
+@media(max-width:1040px){#tour{grid-template-columns:minmax(0,1fr)}#tour div:last-child{margin-top:8px}#tn{margin-right:auto}#dock{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px 20px}#tiers{grid-column:1/-1}#word{inset:0 0 34% 0}}
+@media(max-width:520px){#dock{grid-template-columns:minmax(0,1fr);gap:8px}#dock small{line-height:1.25}#tiers button{font-size:13px}header p{font-size:15px}#view{flex-direction:column;align-items:end}#gear{grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}#gear button,#rings button{height:44px}#gears{grid-template-columns:92px minmax(0,1fr);gap:12px}#tour h2{font-size:21px}#tour p{font-size:15px}#pipbox{width:min(38vw,17vh);top:104px;left:20px;transform:none}#views button{padding:0 12px;font-size:15px}#gear strong{font-size:20px}small{font-size:13px}.riding header p,.riding #peel,.levers #peel{display:none}.riding #who{left:20px;top:56px;bottom:auto;transform:none}}
+@media(min-width:600px) and (max-height:500px){#dock{grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,.7fr);gap:2px 20px;padding-top:6px;padding-bottom:6px}#tiers{grid-column:auto}#tiers button{font-size:12px}#tiers i{max-height:12px}#gear strong{font-size:18px;white-space:nowrap}#gear span{font-size:12px;white-space:nowrap}#gears{grid-template-columns:84px minmax(0,1fr);gap:8px}#gear,#gears>div{gap:6px}#peel label{font-size:13px}#dock small{font-size:11px;line-height:1.2}.levers #pipbox{left:20px;top:78px;transform:none}}
 </style>
 <div id="dock"><div id="tiers" role="radiogroup" aria-label="Tier"></div>
-<div id="gear"><button id="down" aria-label="Shift to a smaller cog">&minus;</button><div aria-live="polite"><strong id="teeth">18 teeth</strong><span id="pos">Cog 5 of 9</span></div><button id="up" aria-label="Shift to a bigger cog">+</button></div>
+<div id="gears"><div id="rings" role="group" aria-label="Front chainring"><button id="r34" aria-pressed="false" aria-label="Small chainring, 34 teeth">34</button><button id="r50" aria-pressed="true" aria-label="Big chainring, 50 teeth">50</button></div><div id="gear"><button id="down" aria-label="Shift to a smaller cog">&minus;</button><div aria-live="polite"><strong id="teeth">18 teeth</strong><span id="pos">Cog 5 of 9</span></div><button id="up" aria-label="Shift to a bigger cog">+</button></div></div>
 <div id="peel"><label for="layers">Pull the layers apart <span id="pct">0%</span></label><input id="layers" type="range" min="0" max="100" value="0"></div>
-<small><span class="mouse">Drag to turn, scroll to zoom, arrow keys to shift.</span><span class="touch">Drag to turn, pinch to zoom.</span> An independent, simplified model: shapes and Di2 internals are illustrative, and it is not made or endorsed by Shimano.</small></div>
+<div id="tour"><div aria-live="polite"><h2 id="tt"></h2><p id="tx"></p></div><div><span id="tn"></span><button id="tc">Close</button><button id="tb">Back</button><button id="tf">Next</button></div></div>
+<small><span class="mouse">Drag to turn, scroll to zoom, arrow keys to shift. On the bike, click a lever.</span><span class="touch">Drag to turn, pinch to zoom. On the bike, tap a lever.</span> An independent, simplified model: shapes and Di2 internals are illustrative, and it is not made or endorsed by Shimano.</small></div>
 <div id="load" role="status">Loading parts</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
