@@ -16,7 +16,7 @@ const KEYS = ['sora', 'tiagra', '105', '105di2', 'ultegra', 'dura'], $ = id => d
 const S = { tier: '105di2', cog: 5, ring: 1, layers: 0, view: 'rear', tour: -1, sound: true, get bike() { return this.view !== 'rear'; } };
 const V3 = THREE.Vector3, M4 = THREE.Matrix4, v = a => new V3(a[0], a[1], a[2]);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), s5 = x => (x = clamp(x), x * x * x * (x * (6 * x - 15) + 10));
-const mul = (...m) => m.reduce((a, b) => a.clone().multiply(b)), tr = (x, y, z) => new M4().makeTranslation(x, y, z);
+const mul = (a, ...m) => { const r = a.clone(); for (let i = 0; i < m.length; i++) r.multiply(m[i]); return r; }, tr = (x, y, z) => new M4().makeTranslation(x, y, z);
 const rz = a => new M4().makeRotationZ(a), about = (p, ax, a) => mul(tr(p.x, p.y, p.z), new M4().makeRotationAxis(ax, a), tr(-p.x, -p.y, -p.z));
 const basis = (o, x, y, z) => new M4().makeBasis(x, y, z).setPosition(o);
 
@@ -43,7 +43,7 @@ const MARKS = {"sora.link": [{"o": [-18.1773, -59.1376, 2.6504], "u": [0.8639, -
 const MATS = {};
 // one shader for all finishes that share the same code: everything that differs is a uniform, so changing tier compiles nothing
 function mat(name, color, metalness, roughness, o = {}) {
-  const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(...color).convertLinearToSRGB().convertSRGBToLinear(), metalness, roughness, clearcoat: o.coat || 0, clearcoatRoughness: .08, envMapIntensity: .95 });
+  const p = { color: new THREE.Color(...color).convertLinearToSRGB().convertSRGBToLinear(), metalness, roughness, envMapIntensity: .95 }, m = o.coat ? new THREE.MeshPhysicalMaterial({ ...p, clearcoat: o.coat, clearcoatRoughness: .08 }) : new THREE.MeshStandardMaterial(p); m.art = o.dec;
   const mk = o.dec ? MARKS[name] || [] : [], sig = [o.glsl || '', o.rough || '', o.bump || '', o.head || '', mk.length ? 1 : 0].join('|'); m.customProgramCacheKey = () => sig;
   const V4 = THREE.Vector4, two = f => ({ value: [f(mk[0]), f(mk[1] || {})] }), U = { uQ: { value: new V4(o.cell || .24, o.edge === undefined ? .6 : o.edge, o.grain || 0, (o.grain || 0) * .16) }, ...o.uni };
   // lettering: centre, directions, size, bend, crop of the artwork, ink; or an arc around the chainring centre
@@ -57,14 +57,14 @@ float hh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return
       .replace('#include <color_fragment>', `#include <color_fragment>
 float cell=uQ.x;vec3 q=floor(vP/cell);float near=clamp(1.5-length(fwidth(vP))/cell,0.,1.);
 float ed=smoothstep(0.,1.,vE)*uQ.y;
-diffuseColor.rgb*=1.+uQ.z*near*(hh(q)-.5);
+if(uQ.z*near>0.)diffuseColor.rgb*=1.+uQ.z*near*(hh(q)-.5);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6),ed);${o.glsl || ''}
 ${mk.length ? `for(int i=0;i<2;i++)if(mP[i].x>0.){vec2 st;float f;if(mK[i].y>.5){float a=atan(vP.y,vP.x)-mK[i].z;st=vec2(-a*mO[i].x,length(vP.xy)-(mO[i].x+a*mK[i].w));f=step(.6,vNo.z);}
 else{vec3 r=vP-mO[i];float c=dot(r,mU[i]);st=vec2(c,dot(r,mV[i])-c*(mP[i].z+c*mP[i].w));f=step(.45,dot(normalize(vNo),mN[i]));}
 vec2 u=st/mP[i].xy+.5;float d=texture2D(uDec,mix(mC[i].xy,mC[i].zw,u)).r;f*=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(mK[i].x),d*f);}` : ''}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,ed);' + (o.rough || ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-normal=normalize(normal+uQ.w*near*(1.-ed)*(vec3(hh(q+7.),hh(q+19.),hh(q+31.))-.5));${o.bump || ''}`);
+if(uQ.w*near>0.)normal=normalize(normal+uQ.w*near*(1.-ed)*(vec3(hh(q+7.),hh(q+19.),hh(q+31.))-.5));${o.bump || ''}`);
   };
   return MATS[name] = m;
 }
@@ -139,9 +139,12 @@ function geom(d) {
 }
 // a name ending in ~ is the light version of the mesh with that name
 function shelve(shelf, list) { for (const d of list) if (d.P) shelf[d.name] = geom(d); for (const n in shelf) if (n.endsWith('~')) { const h = shelf[n.slice(0, -1)]; h.lo = shelf[n]; h.lo.hi = h; } }
+async function fetchAgain(file, left = 2) { try { const r = await fetch(file); if (!r.ok) throw new Error(file + ' ' + r.status); return r; } catch (e) { if (!left) throw e; await new Promise(q => setTimeout(q, 700)); return fetchAgain(file, left - 1); } }
+// each tier once; a tier that failed can be asked for again
+const tierJob = {}; let restJob = null; const loadTier = k => tierJob[k] || (tierJob[k] = Promise.all([load(`t-${k}.json`), restJob]).then(() => stock(Object.keys(G).filter(n => n.startsWith(k + '.')).map(n => G[n])), e => { delete tierJob[k]; throw e; }));
 async function load(file) {
-  const r = await fetch(file); if (!r.ok) throw new Error(file + ' ' + r.status);
-  const rd = r.body.getReader(), ch = []; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); got += value.length; $('load').textContent = `Loading parts, ${(got / 1e6).toFixed(1)} MB`; }
+  const r = await fetchAgain(file);
+  const rd = r.body.getReader(), ch = []; for (;;) { const { done, value } = await rd.read(); if (done) break; ch.push(value); got += value.length; if (!live) $('load').textContent = `Loading parts, ${(got / 1e6).toFixed(1)} MB`; }
   const l = await parts_(await new Blob(ch).arrayBuffer()); for (const d of l) if (d.k) setup(d.k); shelve(G, l);
 }
 // ------------------------------------------------------------------ motion: same geometry as the film
@@ -166,10 +169,10 @@ function arc(a, b, s) { let d = mod((b - a) * s, TAU); if (d > 6) d -= TAU; cons
 // travels round with the chain instead of happening everywhere at once.
 let trav = 0, idc = 0, lastPins = [], hop = null;
 function chain(C, ce, re, Th, g, t, dt) {
-  const { t: cogs, pi } = C, ix = cogs.map((_, i) => i), R = cogs.map(rp), rf = b => interp(ce(b), ix, R), O0 = { x: 0, y: 0 }, r0 = rf(0), r1 = rf(3), W = 3.3, RR = RT.map(rp), rr = b => mix(...RR, re(b)), rz2 = b => mix(...RZ, re(b));
+  const { t: cogs, pi } = C, ix = cogs.map((_, i) => i), R = cogs.map(rp), rf = b => interp(ce(b), ix, R), O0 = { x: 0, y: 0 }, r0 = rf(0), r1 = rf(3), W = 3.3, RR = RT.map(rp), rr = b => mix(RR[0], RR[1], re(b)), rz2 = b => mix(RZ[0], RZ[1], re(b));
   const [a1, a2] = tang(RING, rr(W), -1, t, TP, -1), [b1, b2] = tang(t, TP, -1, g, TP, 1), [c1, c2] = tang(g, TP, 1, O0, r0, -1), [d1, d2] = tang(O0, r1, -1, RING, rr(0), -1);
   const p = [], w = [], add = (x, y, zz, q) => { p.push([x, y, zz]); w.push(q); }, k = N => Math.sin(Math.PI / N) / (Math.PI / N), k11 = k(11);
-  const top = ang(RING, d2), end = ang(RING, a1), tot = mod(top - end, TAU), onRing = a => { const b = mod(top - a, TAU) * W / tot, f = re(b), r = mix(...RR, f); add(RING.x + r * Math.cos(a), RING.y + r * Math.sin(a), mix(...RZ, f), k(mix(...RT, f))); };
+  const top = ang(RING, d2), end = ang(RING, a1), tot = mod(top - end, TAU), onRing = a => { const b = mod(top - a, TAU) * W / tot, f = re(b), r = mix(RR[0], RR[1], f); add(RING.x + r * Math.cos(a), RING.y + r * Math.sin(a), mix(RZ[0], RZ[1], f), k(mix(RT[0], RT[1], f))); };
   const lowArc = mod(-end, TAU), n1 = 26; for (let i = 0; i <= n1; i++) onRing(-lowArc * i / n1);
   for (let i = 1; i <= 16; i++) { const s = i / 16; add(a1.x + (a2.x - a1.x) * s, a1.y + (a2.y - a1.y) * s, mix(rz2(W), t.z, s), 1); }
   arc(ang(t, a2), ang(t, b1), -1).slice(1).forEach(a => add(t.x + TP * Math.cos(a), t.y + TP * Math.sin(a), t.z, k11)); add(b2.x, b2.y, g.z, 1);
@@ -320,7 +323,7 @@ const view = { h: innerHeight }; let move = null;
 const PIP = { rear: { p: [-150, -52, 330], t: [-4, -78, -14] }, front: { p: [270, 118, 300], t: [372, 34, -24] } };
 // the free height between the title and the buttons
 const aside = () => innerWidth >= 600 && innerHeight <= 500 ? 70 : 0;       // room for the bike picker on a phone held sideways
-function band() { const w = innerWidth, short = w >= 600 && innerHeight <= 500; return [w <= 520 ? 72 : 18, view.h - (short ? 68 : 124)]; }
+function band() { const w = innerWidth, short = w >= 600 && innerHeight <= 500; return [w <= 760 && !short ? 72 : 18, view.h - (short ? 68 : 124)]; }
 function VIEW() {
   const as = cam.aspect, narrow = as < .95 ? 1.55 : as < 1.35 ? 1.18 : 1, d = K.CASS[T[S.tier].cs].drop, away = (q, f) => ({ t: q.t, p: q.p.map((x, i) => q.t[i] + (x - q.t[i]) * f) });
   if (S.tour >= 0) { const q = STEPS[S.tour].cam(!!T[S.tier].di2, d); return away(q, as < .95 ? 1.5 : as < 1.35 ? 1.2 : 1); }
@@ -334,8 +337,13 @@ function VIEW() {
 }
 let live = false, touched = false;                // no camera moves until the first pose is set
 function go(ms = 900) { if (!live) return; touched = false; const q = VIEW(); move = { t: 0, d: calm ? 1 : ms, p0: cam.position.clone(), g0: orbit.target.clone(), p1: v(q.p), g1: v(q.t) }; }
-orbit.addEventListener('start', () => { move = null; touched = true; });
-function size() { const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, $('dock').offsetHeight + 80), k = $('dock').offsetHeight; gl.setPixelRatio(Math.min(devicePixelRatio, 2) * QUAL[qual]); cv.style.height = $('lines').style.height = h - k + 'px'; $('word').style.bottom = k + 'px'; document.documentElement.style.setProperty('--dock', k + 'px'); gl.setSize(w, h - k, false); $('pip').width = $('pip').height = Math.min(440, cv.width, cv.height); view.h = h - k; cam.aspect = w / (h - k); cam.updateProjectionMatrix(); }
+// a tap on a lever is not a camera move: only a real drag, pinch or scroll takes the camera over
+{ const at0 = {}, took = () => { move = null; touched = true; }; cv.addEventListener('pointerdown', e => { at0[e.pointerId] = [e.clientX, e.clientY]; }); cv.addEventListener('pointermove', e => { const a = at0[e.pointerId]; if (a && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 6) took(); }); for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { delete at0[e.pointerId]; }); cv.addEventListener('wheel', took, { passive: true }); }
+let sized = '';
+function size() {
+  const w = Math.max(innerWidth, 1), k = $('dock').offsetHeight, h = Math.max(innerHeight, k + 80), pr = Math.min(devicePixelRatio, 2) * QUAL[qual], key = [w, h, k, pr].join(); pipR = null; for (const n in padW) delete padW[n]; if (sized === key) return false; sized = key;
+  cv.style.height = $('lines').style.height = h - k + 'px'; $('word').style.bottom = k + 'px'; document.documentElement.style.setProperty('--dock', k + 'px'); if (gl.getPixelRatio() !== pr) gl.setPixelRatio(pr); gl.setSize(w, h - k, false); view.h = h - k; cam.aspect = w / (h - k); cam.updateProjectionMatrix(); return true;
+}
 // ------------------------------------------------------------------ sound
 // Recorded sound (all CC0, from the FSD50K / Freesound collection): a real bike on a stand with the
 // cranks turned by hand (yurkobb 274480), real gear changes (ChemiCatz 267908, 13GPanska_Lakota_Jan
@@ -358,10 +366,12 @@ function wake() {                                  // browsers allow sound only 
 }
 for (const e of ['pointerup', 'keydown', 'touchend']) addEventListener(e, wake, { passive: true });
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : S.sound && ac.resume(); });
+let sndT = 0;
 function chainSound(dt, cogs, c) {
   if (!bus || ac.state !== 'running') return; const t = ac.currentTime, teeth = interp(c, cogs.map((_, i) => i), cogs);
   const d = cam.position.distanceTo(orbit.target), near = clamp(430 / Math.max(d, 200), .32, 1.35), open = 1 - .8 * s5(layer * 4);
   busy *= Math.exp(-dt * 5); if (Math.abs(c - Math.round(c)) > .02) busy = 1;       // the chain works harder while it climbs
+  if ((sndT -= dt) > 0) return; sndT = .06;
   bus.run.gain.setTargetAtTime(S.sound && !calm ? .8 * near * open * (1 + .35 * busy) : 0, t, .12);
   bus.src.playbackRate.setTargetAtTime(clamp((teeth / 18) ** .22, .88, 1.16) * slow ** .35, t, .1);  // bigger cog, faster chain
   bus.far.frequency.setTargetAtTime(clamp(14000 * near, 4500, 14000), t, .12);
@@ -371,8 +381,9 @@ function click(di, deep) {
   s.buffer = l[turn++ % l.length]; s.playbackRate.value = (deep ? .84 : 1) * (.97 + Math.random() * .06); g.gain.value = .8; s.connect(g).connect(ac.destination); s.start();
 }
 // ------------------------------------------------------------------ controls
+let fitted = '';
 function fitWord() {                              // the tier name fills 88% of the width, whatever font arrives
-  const b = $('word').firstChild; b.style.fontSize = '100px'; const w = b.getBoundingClientRect().width || 1; b.style.fontSize = Math.min(88 * innerWidth / w, view.h * .62) + 'px';
+  const b = $('word').firstChild, key = [b.textContent, innerWidth, view.h, document.fonts && document.fonts.check('700 40px Archivo')].join(); if (fitted === key) return; fitted = key; b.style.fontSize = '100px'; const w = b.getBoundingClientRect().width || 1; b.style.fontSize = Math.min(88 * innerWidth / w, view.h * .62) + 'px';
 }
 let pipOf = 'rear';
 function show() {
@@ -386,9 +397,9 @@ function show() {
 // right hand moves the chain at the back, left hand at the front; the bigger lever always goes to the bigger wheel
 function shift(d) { if (!live) return; const n = T[S.tier].n, c = clamp(S.cog + d, 0, n - 1); if (c === S.cog) return; ev.push({ t: time, d: c - S.cog, di: T[S.tier].di2 }); held['r' + (d > 0 ? 1 : 0)] = time; S.cog = c; pipOf = 'rear'; click(T[S.tier].di2); show(); }
 function front(i) { if (!live || i === S.ring) return; fev.push({ t: time, d: i - S.ring, di: T[S.tier].di2 }); held['l' + i] = time; S.ring = i; pipOf = 'front'; click(T[S.tier].di2, true); show(); }
-function look(v) { if (!live || v !== 'rear' && !B) return; if (v !== S.view && (v === 'rear' || S.view === 'rear' || (v === 'rider') !== (S.view === 'rider'))) ghost(300); S.view = v; if (v === 'bike' || v === 'rider') ahead(); if (v !== 'rear') S.layers = 0; pipOf = 'rear'; go(v === 'rear' && layer < .1 ? 1100 : 1500); if (v === 'rider') ride(who); else show(); }
+function look(v) { if (!live || v !== 'rear' && !B) return; if (v !== S.view && (v === 'rear' || S.view === 'rear' || (v === 'rider') !== (S.view === 'rider') || roll)) ghost(300); S.view = v; if (v === 'bike' || v === 'rider') ahead(); if (v !== 'rear') S.layers = 0; if (v !== 'levers') $('pads').style.opacity = '0'; pipOf = 'rear'; go(v === 'rear' && layer < .1 ? 1100 : 1500); if (v === 'rider') ride(who); else show(); }
 let want = '';                              // a tier tapped before its parts arrived
-function pick(k) { if (k !== S.tier && !(G[k + '.outer'] && G[T[k].cass])) { want = k; document.querySelectorAll('#tiers button').forEach(b => b.toggleAttribute('data-wait', b.dataset.k === k)); return; } want = ''; document.querySelectorAll('[data-wait]').forEach(b => b.removeAttribute('data-wait')); if (k === S.tier) return; ghost(); const f = S.cog / (T[S.tier].n - 1); S.tier = k; S.cog = Math.round(f * (T[k].n - 1)); from = S.cog; ev = []; build(); if (S.view === 'rear' && !touched) go(500); show(); }
+function pick(k) { if (k !== S.tier && !(G[k + '.outer'] && G[T[k].cass])) { want = k; document.querySelectorAll('#tiers button').forEach(b => b.toggleAttribute('data-wait', b.dataset.k === k)); loadTier(k).then(() => { if (want === k) pick(k); }, () => { if (want !== k) return; want = ''; document.querySelectorAll('[data-wait]').forEach(b => b.removeAttribute('data-wait')); note('tier', 'That group did not load. Tap it to try again.', 6000); }); return; } want = ''; document.querySelectorAll('[data-wait]').forEach(b => b.removeAttribute('data-wait')); if (k === S.tier) return; ghost(); const f = S.cog / (T[S.tier].n - 1); S.tier = k; S.cog = Math.round(f * (T[k].n - 1)); from = S.cog; ev = []; build(); if (S.view === 'rear' && !touched) go(500); show(); }
 // ------------------------------------------------------------------ the guided tour
 let tick = 0, beat = 0;
 const STEPS = [
@@ -402,19 +413,22 @@ const STEPS = [
 function sweep(i) { const n = T[S.tier].n, k = i % (2 * n - 2); shift(k < n - 1 ? (S.cog === n - 1 ? -1 : 1) : S.cog === 0 ? 1 : -1); }
 function jumpTo(e) { const n = T[S.tier].n; shift((e ? n - 1 : 0) - S.cog); }
 function tour(i) {
+  const nv = STEPS[i] && STEPS[i].view || 'rear'; if (B && (nv !== 'rear') !== S.bike) ghost(300);
   if (i >= STEPS.length || i < 0) { S.tour = -1; slow = 1; S.layers = 0; S.view = 'rear'; go(1200); show(); return; }
   if (!B) return; const q = STEPS[i]; S.tour = i; S.view = q.view || 'rear'; S.layers = q.layers || 0; slow = q.slow || 1; tick = q.every - .9; beat = 0; if (q.start !== undefined) { const c = Math.min(q.start, T[S.tier].n - 2); if (c !== S.cog) { from = c; ev = []; S.cog = c; } } go(1300); show();
 }
 function tourTick(dt) { if (S.tour < 0) return; tick += dt; const q = STEPS[S.tour]; if (tick > q.every && !move) { tick = 0; q.act(beat++); } }
 // ------------------------------------------------------------------ shift buttons that float beside each lever
 const PADS = [['pr1', 1, 1], ['pr0', 1, 0], ['pl1', -1, 1], ['pl0', -1, 0]];
+const padW = {};
 function pads() {
+  const far = move && move.t < move.d * .8 ? '0' : '1'; if ($('pads').style.opacity !== far) $('pads').style.opacity = far;
   const w = innerWidth, q = new V3(), slim = w < 700, top = slim ? 66 : 90, end = view.h - 104, Y = [492, 420].map(h => (-q.set(1048, h, MID).project(cam).y * .5 + .5) * view.h - 22); if (Y[1] - Y[0] < 50) { const m = (Y[0] + Y[1]) / 2; Y[0] = m - 25; Y[1] = m + 25; } const slide = Math.max(0, top - Y[0]) - Math.max(0, Y[1] - end);
-  for (const [id, sd, up] of PADS) { const e = $(id); q.set(1048, 456, MID + sd * 206).project(cam); const x = (q.x * .5 + .5) * w, ew = e.offsetWidth, right = x > w / 2, g = slim ? 24 : 34; e.style.transform = `translate(${clamp(right !== slim ? x + g : x - g - ew, 12, w - ew - 12).toFixed(1)}px,${(Y[up ? 0 : 1] + slide).toFixed(1)}px)`; }
+  for (const [id, sd, up] of PADS) { const e = $(id); q.set(1048, 456, MID + sd * 206).project(cam); const x = (q.x * .5 + .5) * w, ew = padW[id] || (padW[id] = e.offsetWidth), right = x > w / 2, g = slim ? 24 : 34; e.style.transform = `translate(${clamp(right !== slim ? x + g : x - g - ew, 12, w - ew - 12).toFixed(1)}px,${(Y[up ? 0 : 1] + slide).toFixed(1)}px)`; }
 }
 $('tiers').innerHTML = KEYS.map((k, i) => `<button role="radio" data-k="${k}" id="t-${k}"><i style="height:${10 + i * 7}px;background:${T[k].col}"></i>${T[k].name}</button>`).join('');
 $('tiers').onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.k); }; $('up').onclick = () => shift(1); $('down').onclick = () => shift(-1); $('r34').onclick = () => front(0); $('r50').onclick = () => front(1);
-$('layers').oninput = e => { if (!live) return; const was = S.layers > .05, v = S.view; S.layers = e.target.value / 100; S.view = 'rear'; if (S.layers > .05 !== was || v !== 'rear') go(); show(); };
+$('layers').oninput = e => { if (!live) return; const was = S.layers > .05, v = S.view; if (S.bike) ghost(300); S.layers = e.target.value / 100; S.view = 'rear'; if (S.layers > .05 !== was || v !== 'rear') go(); show(); };
 $('views').onclick = e => { const b = e.target.closest('button'); if (b) look(b.dataset.v); }; $('how').onclick = () => tour(0); $('tf').onclick = () => tour(S.tour + 1); $('tb').onclick = () => tour(S.tour - 1); $('tc').onclick = () => tour(-1);
 $('pl1').onclick = () => front(1); $('pl0').onclick = () => front(0); $('pr1').onclick = () => shift(1); $('pr0').onclick = () => shift(-1); $('snd').onclick = () => { S.sound = !S.sound; wake(); show(); };
 // tapping the bike itself: the levers shift, the bar and the front derailleur bring you closer
@@ -431,7 +445,7 @@ const FOOTED = ['shoe', 'sole', 'cleat', 'dial'];
 async function addRider(k) {
   if (RD[k]) return RD[k].p; const R = RD[k] = { all: [], foot: [] };
   return R.p = (async () => {
-    const r = await fetch(`rider-${k}.json`); if (!r.ok) throw new Error('rider ' + r.status);
+    const r = await fetchAgain(`rider-${k}.json`, 1);
     const list = await parts_(await r.arrayBuffer()), I = R.info = list.pop(), far = {}, q = [...Array(13)].map(() => new THREE.Bone()); R.bones = q; R.sk = new THREE.Skeleton(q, q.map(() => new M4())); R.grp = new THREE.Group(); R.grp.visible = false;
     for (const d of list) if (d.name.endsWith('~')) far[d.name.slice(0, -1)] = geom(d);
     for (const d of list) {
@@ -440,7 +454,7 @@ async function addRider(k) {
       if (g.lo) g.lo.hi = g; if (d.J) { g.setAttribute('skinIndex', new THREE.BufferAttribute(d.J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(d.W, 4, true)); put(new THREE.SkinnedMesh(g, m)).bind(R.sk, new M4()); }
       else if (FOOTED.includes(n)) R.foot.push([put(new THREE.Mesh(g, m)), put(new THREE.Mesh(g, m))]); else put(new THREE.Mesh(g, m));
     }
-    const side = s => { const f = a => new V3(a[0], a[1], s > 0 ? a[2] : 2 * MID - a[2]), h = f(I.h), K0 = f(I.K), A0 = f(I.A); return { s, h, K0, A0, bt: limb(h, K0, A0, 1), bs: limb(h, K0, A0, 0), p0: pitch(RING.y + 172.5 * Math.sin(I.ph)) }; }; R.side = [side(1), side(-1)]; bikeG.add(R.grp);
+    const side = s => { const f = a => new V3(a[0], a[1], s > 0 ? a[2] : 2 * MID - a[2]), h = f(I.h), K0 = f(I.K), A0 = f(I.A); return { s, h, K0, A0, bt: limb(h, K0, A0, 1), bs: limb(h, K0, A0, 0), p0: pitch(RING.y + 172.5 * Math.sin(I.ph)) }; }; R.side = [side(1), side(-1)]; bikeG.add(R.grp); stock(R.grp.children.flatMap(o => [o.geometry, o.geometry.lo]));
   })();
 }
 // a bone's turn, from its direction and the axis of the knee
@@ -507,7 +521,7 @@ function paintBike(k, i) { tint[k] = i; const p = PAINTS[k][i], u = MATS['paint.
 const loading = {};
 async function loadBike(k) {
   if (BG[k]) return; if (loading[k]) return loading[k];
-  return loading[k] = (async () => { try { const r = await fetch(`b-${k}.json`); if (!r.ok) throw new Error('bike ' + r.status); const g = {}; shelve(g, await parts_(await r.arrayBuffer())); BG[k] = g; } finally { delete loading[k]; } })();
+  return loading[k] = (async () => { try { const r = await fetchAgain(`b-${k}.json`, 1); const g = {}; shelve(g, await parts_(await r.arrayBuffer())); BG[k] = g; } finally { delete loading[k]; } })();
 }
 // swap everything that belongs to one bike: frame, cockpit, wheels, brakes
 function fitBike(k) {
@@ -524,7 +538,7 @@ function fitBike(k) {
 // a cable-pulled rim brake needs only a small lever body; hydraulic ones hold a fluid cylinder, tallest beside a shift cable
 function leverKind() { const d = !!T[S.tier].di2, rim = BIKES[ride_].brake === 'rim'; return S.tier === 'sora' ? 'cable' : rim ? (d ? 'slim' : 'cable') : d ? 'std' : 'tall'; }
 function pickBike(k) {
-  if (!B || k === (wantBike || ride_)) return; wantBike = k; const b = $('b-' + k);
+  if (!B || k === (wantBike || ride_)) return; if (k === ride_ && !roll) { wantBike = ''; note('bike', ''); show(); return; } wantBike = k; const b = $('b-' + k);
   if (BG[k]) { note('bike', ''); swapBike(k); show(); return; }
   b.setAttribute('aria-busy', 'true'); note('bike', 'Loading the bike'); show();
   loadBike(k).then(() => { if (wantBike === k) { note('bike', ''); swapBike(k); } }, e => { console.error(e); if (wantBike === k) { wantBike = ''; note('bike', S.view === 'rear' || S.view === 'front' ? '' : 'The bike did not load. Choose it again.', 6000); } }).finally(() => { b.removeAttribute('aria-busy'); show(); });
@@ -538,9 +552,16 @@ function showBike() {
   const c = wantBike || ride_, held = $('bikes').contains(document.activeElement); for (const k of BK) $('b-' + k).setAttribute('aria-pressed', k === c); if (held) $('b-' + c).focus(); if (S.bike && $('say').textContent !== BIKES[c].name) $('say').textContent = BIKES[c].name;
   const key = ride_ + tint[ride_]; if ($('paints').dataset.k !== key) { const had = $('paints').contains(document.activeElement); $('paints').dataset.k = key; $('paints').innerHTML = PAINTS[ride_].map((p, i) => `<button data-p="${i}" aria-label="${p[0]}" title="${p[0]}" aria-pressed="${i === tint[ride_]}"><i style="background:${p[1]}"></i></button>`).join(''); if (had) $('paints').children[tint[ride_]].focus(); }
 }
-function refit() { size(); fitWord(); if (live && !touched) go(1); }
+function refit() {
+  const h0 = view.h, w0 = cam.aspect * h0, fresh = size(); fitWord(); if (!live) return;
+  if (move && !touched) {                         // aim the running move at the new framing, and keep the picture where it was
+    const q = VIEW(), f = view.h / h0, mm = move.p0.distanceTo(move.g0) * .4617 / h0, dy = -(view.h - h0) / 2 * mm; move.p1 = v(q.p); move.g1 = v(q.t);
+    if (Math.abs(innerWidth - w0) < 2) { move.p0.sub(move.g0).multiplyScalar(f); move.g0.y += dy; move.p0.add(move.g0); if (move.t === 0) { cam.position.copy(move.p0); orbit.target.copy(move.g0); cam.lookAt(orbit.target); cam.updateMatrixWorld(); } }
+  } else if (!touched && fresh) { go(1); const q = VIEW(); cam.position.copy(v(q.p)); orbit.target.copy(v(q.t)); cam.lookAt(orbit.target); cam.updateMatrixWorld(); }
+  if (fresh) draw();
+}
 addEventListener('resize', refit); const dockWatch = new ResizeObserver(refit); dockWatch.observe($('dock'));
-cv.addEventListener('webglcontextrestored', () => { for (const k in envs) delete envs[k]; if (live) scene.environment = studio(S.bike ? 'bike' : S.tier); });
+cv.addEventListener('webglcontextrestored', () => { gho.visible = false; lightShadow(); gl.shadowMap.autoUpdate = false;  for (const k in envs) delete envs[k]; if (live) scene.environment = studio(S.bike ? 'bike' : S.tier); });
 // ------------------------------------------------------------------ light meshes from afar, full ones up close
 // mm that one screen pixel covers at an object's distance decides; the gap between the two limits stops flicker
 const wc = new V3(); let lodTick = 0;
@@ -549,8 +570,13 @@ function lod(force) {
     const g = o.geometry, hi = g.hi || g, lo = hi.lo; if (!lo) return; const s = hi.boundingSphere; wc.copy(s.center); if (!o.isInstancedMesh) wc.applyMatrix4(o.matrixWorld); const d = Math.max(1, wc.distanceTo(cam.position) - (o.isInstancedMesh ? 0 : s.radius)) * px; if (g === hi ? d > 1.7 : d > 1.45) { if (g !== lo) o.geometry = lo; } else if (g !== hi) o.geometry = hi; };
   root.children.forEach(one); if (inst) inst.forEach(one); if (bikeG.visible) bikeG.children.forEach(o => o.isGroup ? o.visible && o.children.forEach(one) : o.visible && one(o));
 }
+// the shadow only needs outlines, so it is always drawn from the light meshes, every frame
+function lightShadow() { const sm = gl.shadowMap, was = sm.render, sw = []; sm.render = function (l, s, c) {
+  if (sm.needsUpdate && s === scene) { const f = o => { const g = o.geometry; if (g && g.lo) { sw.push(o, g); o.geometry = g.lo; } }; root.children.forEach(f); if (inst) inst.forEach(f); if (bikeG.visible) bikeG.children.forEach(o => o.isGroup ? o.visible && o.children.forEach(f) : f(o)); }
+  was.call(sm, l, s, c); for (let i = 0; i < sw.length; i += 2) sw[i].geometry = sw[i + 1]; sw.length = 0; }; }
+lightShadow();
 // ------------------------------------------------------------------ resolution follows the machine: sharper when it keeps up, lighter when it does not
-const QUAL = [1, .82, .68, .55, .45]; let qual = 0, slowT = 0, fastT = 0, ema = 16, cap = 0, was = 0, dud = 0, fixed_ = false;
+const QUAL = devicePixelRatio >= 1.5 ? [1, .86, .74] : [1]; let qual = 0, slowT = 0, fastT = 0, ema = 16, cap = 0, was = 0, dud = 0, fixed_ = false;
 function pace(ms) {
   if (!(ms > 0) || ms > 1000 || document.hidden || fixed_) return; ema += (Math.min(ms, 150) - ema) * .1; if (move || roll) return;
   if (ema > 21) { slowT += ms; fastT = 0; } else if (ema < 17.6) { fastT += ms; slowT = 0; } else { slowT = Math.max(0, slowT - ms); fastT = 0; }
@@ -560,18 +586,24 @@ function pace(ms) {
     if (dud > 1) { fixed_ = true; qual = Math.max(0, qual - 2); size(); return; } was = ema; if (qual < QUAL.length - 1) { cap = ++qual; size(); }
   } else if (fastT > 9000 && qual > cap - (fastT > 30000 ? 1 : 0) && qual > 0) { qual--; cap = Math.min(cap, qual + 1); fastT = 0; was = 0; size(); }
 }
-// ------------------------------------------------------------------ one look melts into the next
-const gh = $('ghost'), gx = gh.getContext('2d');
-function ghost(ms = 360) {
-  if (calm || !live || S.view === 'levers') return; if (gh.width !== cv.width || gh.height !== cv.height) { gh.width = cv.width; gh.height = cv.height; } draw(); gx.clearRect(0, 0, gh.width, gh.height); gx.drawImage(cv, 0, 0);
-  gh.style.height = cv.style.height; gh.style.transition = 'none'; gh.style.opacity = 1; gh.getBoundingClientRect(); gh.style.transition = `opacity ${ms}ms cubic-bezier(.4,0,.2,1)`; gh.style.opacity = 0;
+// ------------------------------------------------------------------ one look melts into the next; the levers' small window
+// both are drawn by the page's own WebGL context: a copy that stays on the graphics chip, so nothing waits for pixels to come back
+const flat = (frag, uni) => { const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, r: { value: new THREE.Vector4(0, 0, 1, 1) }, ...uni }, vertexShader: 'uniform vec4 r;varying vec2 q;void main(){q=uv;gl_Position=vec4((r.xy+uv*r.zw)*2.-1.,0.,1.);}', fragmentShader: 'uniform sampler2D t;varying vec2 q;' + frag, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); o.frustumCulled = false; o.visible = false; over.add(o); return o; };
+const over = new THREE.Scene(), ocam = new THREE.Camera(), zero = new THREE.Vector2(), gho = flat('uniform float a;void main(){gl_FragColor=texture2D(t,q)*a;}', { a: { value: 0 } });
+const pio = flat('uniform vec3 c;uniform vec2 s;void main(){vec4 p=texture2D(t,q);vec2 d=abs(q-.5)*s-(s*.5-s.y);float k=length(max(d,0.))+min(max(d.x,d.y),0.)-s.y;gl_FragColor=vec4(p.rgb+c*(1.-p.a),1.)*clamp(.5-k,0.,1.);}'.replace('s*.5-s.y', 'vec2(s.x*.5-s.y)').replace('abs(q-.5)*s-', 'abs(q-.5)*s.x-'), { c: { value: new THREE.Color() }, s: { value: new THREE.Vector2() } });
+const grab = (o, w, h) => { const u = o.material.uniforms.t; if (!u.value || u.value.image.width !== w || u.value.image.height !== h) { if (u.value) u.value.dispose(); u.value = new THREE.FramebufferTexture(w, h, THREE.RGBAFormat); u.value.minFilter = u.value.magFilter = THREE.LinearFilter; } gl.copyFramebufferToTexture(zero, u.value); };
+let ghT = 0, ghD = 1, ghH = 1;
+function ghost(ms = 360) { if (calm || !live || self.HOLD) return; draw(); grab(gho, cv.width, cv.height); ghT = ghD = ms; ghH = view.h; gho.visible = true; }
+function overlay(dt) {
+  if (gho.visible) { ghT -= dt * 1000; const x = clamp(ghT / ghD); gho.material.uniforms.a.value = x * x * (3 - 2 * x); gho.material.uniforms.r.value.set(0, 1 - ghH / view.h, 1, ghH / view.h); if (ghT <= 0) gho.visible = false; }
+  pio.visible = S.view === 'levers' && S.tour < 0 && !!pio.material.uniforms.t.value; if (gho.visible || pio.visible) { gl.autoClear = false; gl.render(over, ocam); gl.autoClear = true; }
 }
 // one bike rolls away and the next one rolls in
 let roll = null, rolled = 0, rollX = 0;
 function rollTo(k) { if (roll && roll.out) { roll.k = k; return; } const far = cam.position.distanceTo(orbit.target) * .4617 * cam.aspect / 2 + 950; roll = { out: true, k, t: 0, x0: rollX, far }; }
 function rollStep(dt) {
-  if (!roll) return; if (S.view !== 'bike' && S.view !== 'rider' || S.tour >= 0) { if (roll.out) { fitBike(roll.k); wantBike = ''; show(); } roll = null; rollX = 0; return; } const was = rollX; roll.t += dt * 1000;
-  if (roll.out) { const u = clamp(roll.t / 430); rollX = roll.x0 + (roll.far - roll.x0) * u * u * u; if (u >= 1) { const k = roll.k, far = roll.far; fitBike(k); wantBike = ''; show(); lod(true); rollX = -far; roll = { t: 0, far }; return; } }
+  if (!roll) return; if (S.view !== 'bike' && S.view !== 'rider' || S.tour >= 0) { if (roll.out) { fitBike(roll.k); if (wantBike === roll.k) wantBike = ''; show(); } roll = null; rollX = 0; return; } const was = rollX; roll.t += dt * 1000;
+  if (roll.out) { const u = clamp(roll.t / 430); rollX = roll.x0 + (roll.far - roll.x0) * u * u * u; if (u >= 1) { const k = roll.k, far = roll.far; fitBike(k); if (wantBike === k) wantBike = ''; show(); lod(true); rollX = -far; roll = { t: 0, far }; return; } }
   else { const u = clamp(roll.t / 760), e = 1 - Math.pow(1 - u, 3); rollX = -roll.far * (1 - e); if (u >= 1) { rollX = 0; roll = null; } }
   rolled += rollX - was;
 }
@@ -580,40 +612,48 @@ let dye = null;
 function dyeStep(dt) { if (!dye) return; dye.t = Math.min(1, dye.t + dt / .38); const e = s5(dye.t); for (const q of dye.l) q.u.value.lerpVectors ? q.u.value.lerpVectors(q.a, q.b, e) : q.u.value.copy(q.a).lerp(q.b, e); if (dye.t >= 1) dye = null; }
 // ------------------------------------------------------------------ compile every shader and light studio ahead of time, one per idle moment
 function warm() {
-  const ws = new THREE.Scene(), l = new THREE.DirectionalLight('#fff', .8); l.castShadow = true; ws.add(l, l.target); ws.environment = studio('bike'); const seen = new Set(), g = new THREE.BufferGeometry(), bones = [new THREE.Bone()], jobs = KEYS.map(k => () => studio(k)); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(12), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+  const ws = new THREE.Scene(), l = new THREE.DirectionalLight('#fff', .8); l.castShadow = true; ws.add(l, l.target); ws.environment = studio('bike'); const seen = new Set(), g = new THREE.BufferGeometry(), bones = [new THREE.Bone()], jobs = [...KEYS.map(k => () => studio(k)), ...Object.values(MATS).map(m => m.art).filter((t, i, a) => t && a.indexOf(t) === i).map(t => () => gl.initTexture(t))]; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(12), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
   const add = (m, skin) => { const id = [m.customProgramCacheKey(), m.clearcoat > 0, m.side, !!skin].join('#'); if (seen.has(id)) return; seen.add(id); jobs.push(() => { const o = skin ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m); if (skin) o.bind(new THREE.Skeleton(bones), new M4()); o.receiveShadow = true; ws.add(o); gl.compile(ws, cam); ws.remove(o); }); };
   for (const n in MATS) add(MATS[n]); for (const n in RM) for (const s of ['', '.w']) if (MATS[RM[n] + s]) add(MATS[RM[n] + s], !['helmet', 'lens', 'shoe', 'cleat', 'dial', 'solem', 'strap', 'foam'].includes(RM[n]));
-  const idle = self.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 900 }) : f => setTimeout(f, 60), step = () => { if (move || roll) return setTimeout(step, 120); const j = jobs.shift(); if (!j) return; j(); idle(step); }; idle(step);
+  if (B) add(B.floor.material); jobs.push(() => gl.compile(over, ocam), () => {      // the shadow pass has its own small shaders, one of them for the riders' moving legs
+    const m = new THREE.MeshBasicMaterial(), o = new THREE.SkinnedMesh(g, m); o.bind(new THREE.Skeleton(bones), new M4()); o.castShadow = true; o.frustumCulled = false; ws.add(o); gl.shadowMap.needsUpdate = true; gl.setRenderTarget(tiny); gl.render(ws, ocam); gl.setRenderTarget(null); ws.remove(o); l.shadow.dispose(); });
+  const idle = self.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 900 }) : f => setTimeout(f, 60), step = () => { if (move || roll || gl.getContext().isContextLost()) return setTimeout(step, 120); const j = jobs.shift(); if (!j) return; j(); idle(step); }; idle(step);
+}
+// send meshes and artwork to the graphics chip in idle moments, so the first look at a part does not stutter
+const shelf = []; let shelving = 0; const tiny = new THREE.WebGLRenderTarget(1, 1), tinyS = new THREE.Scene(), tinyM = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); tinyM.frustumCulled = false; tinyS.add(tinyM);
+function stock(list) {
+  for (const g of list) if (g && g.attributes && !g.sent) { g.sent = true; shelf.push(g); } if (shelving) return; shelving = 1; const later = self.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(f, 40);
+  const step = () => { if (move || roll || gho.visible || gl.getContext().isContextLost()) return setTimeout(step, 150); const t = performance.now(); gl.setRenderTarget(tiny); while (shelf.length && performance.now() - t < 3) { tinyM.geometry = shelf.shift(); gl.render(tinyS, ocam); } gl.setRenderTarget(null); if (shelf.length) later(step); else shelving = 0; }; later(step);
 }
 // the next bikes arrive in the background once someone looks at one
 let fetchedAll = false;
-function ahead() { if (fetchedAll || navigator.connection && navigator.connection.saveData) return; fetchedAll = true; (async () => { for (const k of BK) { await new Promise(q => setTimeout(q, 500)); await loadBike(k).catch(() => { fetchedAll = false; }); } })(); }
-const pip = $('pip'), px = pip.getContext('2d'), pcam = new THREE.PerspectiveCamera(30, 1, 10, 6000);
-function drawPip() {                               // the derailleur that the levers are moving, drawn first and copied into its own window
-  const q = PIP[pipOf], w = pip.width, h = pip.height, pr = gl.getPixelRatio(), wasB = bikeG.visible; pcam.position.set(...q.p); pcam.lookAt(...q.t); pcam.updateMatrixWorld(); if (pipOf === 'rear') bikeG.visible = false; scene.environment = studio(S.tier);
-  gl.setViewport(0, 0, w / pr, h / pr); gl.render(scene, pcam); gl.setViewport(0, 0, innerWidth, view.h); bikeG.visible = wasB;
-  px.fillStyle = T[S.tier].col; px.fillRect(0, 0, w, h); px.drawImage(cv, 0, cv.height - h, w, h, 0, 0, w, h);
+function ahead() { if (fetchedAll || navigator.connection && navigator.connection.saveData) return; fetchedAll = true; (async () => { for (const k of BK) { await new Promise(q => setTimeout(q, 500)); await loadBike(k).then(() => stock(Object.values(BG[k])), () => { fetchedAll = false; }); } for (const k of ['w', 'm']) await addRider(k).catch(() => { delete RD[k]; }); })(); }
+const pcam = new THREE.PerspectiveCamera(30, 1, 10, 6000); let pipR = null; for (const k in padW) delete padW[k];
+function drawPip() {                               // the derailleur that the levers are moving, drawn first and then laid over the picture in its own window
+  if (!pipR || !pipR.width) { pipR = $('pipbox').getBoundingClientRect(); if (!pipR.width) return; } const q = PIP[pipOf], pr = gl.getPixelRatio(), n = Math.min(Math.round(pipR.width * pr), cv.width, cv.height), wasB = bikeG.visible, u = pio.material.uniforms; pcam.position.set(...q.p); pcam.lookAt(...q.t); pcam.updateMatrixWorld(); if (pipOf === 'rear') bikeG.visible = false; scene.environment = studio(S.tier);
+  gl.setViewport(0, 0, n / pr, n / pr); gl.render(scene, pcam); grab(pio, n, n); gl.setViewport(0, 0, innerWidth, view.h); bikeG.visible = wasB;
+  u.c.value.set(T[S.tier].col); u.s.value.set(n, 24 * pr); u.r.value.set(pipR.left / innerWidth, 1 - (pipR.top + pipR.height) / view.h, pipR.width / innerWidth, pipR.height / view.h);
 }
-function draw() {
+function draw(dt = 0) {
   const big = S.view === 'bike' || S.view === 'rider', q = big ? 1000 : S.view === 'levers' ? 420 : 190; sun.position.set(-260, 420, 420).multiplyScalar(big ? 3 : S.view === 'levers' ? 2 : 1).add(orbit.target); if (big) sun.position.set(orbit.target.x - 500, orbit.target.y + 1900, orbit.target.z + 900); sun.target.position.copy(orbit.target);
-  const c = sun.shadow.camera; if (c.right !== q) { c.left = c.bottom = -q; c.right = c.top = q; c.near = 50; c.far = big ? 4200 : 1800; c.updateProjectionMatrix(); sun.shadow.normalBias = big ? 2 : .5; shade = 0; }
-  lod(self.HOLD); if (S.view === 'levers' && B) { if (!(tock++ % 2)) drawPip(); pads(); } scene.environment = studio(S.bike ? 'bike' : S.tier);
-  gl.shadowMap.needsUpdate = !(shade++ % 2) || !!self.HOLD; if (rollX) { cam.position.x -= rollX; cam.updateMatrixWorld(); } gl.render(scene, cam); if (rollX) { cam.position.x += rollX; cam.updateMatrixWorld(); }
+  const c = sun.shadow.camera; if (c.right !== q) { c.left = c.bottom = -q; c.right = c.top = q; c.near = 50; c.far = big ? 4200 : 1800; c.updateProjectionMatrix(); sun.shadow.normalBias = big ? 2 : .5; }
+  lod(self.HOLD); if (S.view === 'levers' && B) { if (S.tour < 0 && !(tock++ % (ema > 21 ? 2 : 1))) drawPip(); pads(); } scene.environment = studio(S.bike ? 'bike' : S.tier);
+  gl.shadowMap.needsUpdate = true; if (rollX) { cam.position.x -= rollX; cam.updateMatrixWorld(); } gl.render(scene, cam); if (rollX) { cam.position.x += rollX; cam.updateMatrixWorld(); } overlay(dt);
 }
-let last = 0, shade = 0, tock = 0;
+let last = 0, tock = 0;
 function loop(n) {
   const gap = n - last, dt = Math.min(.05, gap / 1000 || 0); last = n; pace(gap); rollStep(dt); dyeStep(dt);
   if (move) { move.t += dt * 1000; const u = s5(move.t / move.d), a = move.p0.clone().sub(move.g0), b = move.p1.clone().sub(move.g1), r = Math.exp(Math.log(a.length()) * (1 - u) + Math.log(b.length()) * u); orbit.target.lerpVectors(move.g0, move.g1, u); cam.position.copy(a.normalize().lerp(b.normalize(), u).normalize().multiplyScalar(r).add(orbit.target)); if (u >= 1) move = null; }
-  if (S.tour < 0) slow = S.view === 'rider' ? 3.4 : 1; orbit.update(); tourTick(dt); frame(dt); draw(); if (!self.HOLD) requestAnimationFrame(loop);
+  if (S.tour < 0) slow = S.view === 'rider' ? 3.4 : 1; orbit.update(); tourTick(dt); frame(dt); draw(dt); if (!self.HOLD) requestAnimationFrame(loop);
 }
 (async () => {
   try {
     size(); await Promise.all([load('core.json'), document.fonts ? Promise.race([document.fonts.load('700 40px Archivo').catch(() => 0), new Promise(q => setTimeout(q, 2500))]) : 0]); makeMats(); await load(`t-${S.tier}.json`);
     S.cog = 5; from = 5; build(); const q = VIEW(); cam.position.copy(v(q.p)); orbit.target.copy(v(q.t)); live = true; show(); $('load').hidden = true; $('load').style.display = 'none'; requestAnimationFrame(loop);
-    fetchSound().catch(() => 0); await load('rest.json');
-    const left = KEYS.filter(k => k !== S.tier); while (left.length) { const k = left.splice(Math.max(0, left.indexOf(want)), 1)[0]; await load(`t-${k}.json`); if (want === k) pick(k); }
-    await Promise.all([load('bike.json'), loadBike('aero')]); makeBikeMats(); buildBike(); document.querySelectorAll('#views button,#how').forEach(b => b.disabled = false); warm(); self.READY = 1;
+    fetchSound().catch(() => 0); await (restJob = load('rest.json'));
+    for (const k of KEYS) if (!G[k + '.outer']) await loadTier(k).catch(e => console.error(e));
+    await Promise.all([load('bike.json'), loadBike('aero')]); makeBikeMats(); buildBike(); document.querySelectorAll('#views button,#how').forEach(b => b.disabled = false); warm(); stock([...Object.values(G), ...Object.values(BG.aero)]); self.READY = 1;
   } catch (e) { $('load').hidden = false; $('load').style.display = ''; $('load').textContent = 'The parts did not load. Reload the page to try again.'; console.error(e); }
 })();
-self.APP = { K: () => K, S, lod, loop, pace, paceReset: () => { qual = slowT = fastT = cap = was = dud = 0; ema = 16; fixed_ = false; size(); }, info: () => ({ qual, ema, roll: !!roll, rollX, prog: gl.info.programs.length, tris: gl.info.render.triangles }), pickBike, paintBike: i => { paintBike(ride_, i); show(); }, bike: () => ride_, BG, ride, RD, crank: x => { crank = x; }, front, look, tour, C: () => K.CASS[T[S.tier].cs], B: () => B, inst: () => inst, bus: () => bus && { state: ac.state, gain: bus.run.gain.value, rate: bus.src.playbackRate.value, dur: bus.B.chain[0].duration }, ac: () => ac, go, show, build, frame, draw, cam, orbit, pick, shift, set: o => { Object.assign(S, o); layer = S.layers; }, snap: () => { const q = VIEW(); move = null; cam.position.copy(v(q.p)); orbit.target.copy(v(q.t)); orbit.update(); cam.updateMatrixWorld(); }, geo: () => G, last: () => lastPins };
+self.APP = { K: () => K, S, overlay, over, sent: () => shelf.length, lod, loop, pace, paceReset: () => { qual = slowT = fastT = cap = was = dud = 0; ema = 16; fixed_ = false; size(); }, info: () => ({ qual, ema, roll: !!roll, rollX, prog: gl.info.programs.length, tris: gl.info.render.triangles }), pickBike, paintBike: i => { paintBike(ride_, i); show(); }, bike: () => ride_, BG, ride, RD, crank: x => { crank = x; }, front, look, tour, C: () => K.CASS[T[S.tier].cs], B: () => B, inst: () => inst, bus: () => bus && { state: ac.state, gain: bus.run.gain.value, rate: bus.src.playbackRate.value, dur: bus.B.chain[0].duration }, ac: () => ac, go, show, build, frame, draw, cam, orbit, pick, shift, set: o => { Object.assign(S, o); layer = S.layers; }, snap: () => { const q = VIEW(); move = null; cam.position.copy(v(q.p)); orbit.target.copy(v(q.t)); orbit.update(); cam.updateMatrixWorld(); }, geo: () => G, last: () => lastPins };
 }
