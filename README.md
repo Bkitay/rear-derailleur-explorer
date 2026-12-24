@@ -13,6 +13,8 @@ An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, bu
 - Take the six-step tour of how it all works
 - Choose one of five bikes (Aero, Climber, Endurance, Gravel, Classic steel) in three finishes each; the brakes and levers change with the bike and the tier
 - Put a rider on the bike, a woman or a man, whose legs follow the cranks and whose fingers press the levers when you shift
+- Ride it: set the hill and the effort, and see speed, cadence and gear ratio answer to every shift
+- Sprint for about ten seconds. The rider goes to the drops when it gets fast, and out of the saddle to sprint or when a climb gets heavy
 - Hear real recordings of a running chain and of gear changes (sound starts after your first tap or key press)
 
 ## Controls
@@ -26,8 +28,14 @@ An interactive 3D look at six road bike groupsets, from Sora to Dura-Ace Di2, bu
 | Shift with the levers | Click a lever | Tap a lever |
 | Pick a tier | 1 to 6 | Tap a tier |
 | Levers, bike, rider | L, B, R | Tap the view |
+| Sprint (rider view) | S | Sprint |
+| Hill and effort (rider view) | Sliders | Sliders; on a small window, switch on Speed and hills first |
 | Next bike | N | Arrows beside the bike's name |
 | Tour | How it works, then arrow keys, Esc to close | How it works |
+
+## The ride model
+
+Speed comes from a simple force balance: rider power against air drag, rolling resistance and gravity, for 78 kg of rider and bike. Time runs about 2.4 times faster than life so that changes are quick to see. It is meant to show how gears feel, not to predict your own speed.
 
 ## Run it locally
 
@@ -46,6 +54,7 @@ Then open http://localhost:8000.
 - `core.json`, `rest.json`, `t-*.json`, `bike.json`: part geometry, loaded in that order
 - `b-*.json`: the five bikes, loaded when you first look at one
 - `rider-w.json`, `rider-m.json`: the riders, loaded when you first pick one
+- `pose-w.json`, `pose-m.json`: the other riding postures (drops, sprint, standing climb), loaded with the ride panel
 - `chain.mp3`, `shift-*.wav`: sound
 - `logo-*.png`: tier logos
 
